@@ -523,8 +523,7 @@ focusTaskEditInputFor =
 
 scheduleToggleFor : TaskId -> Cmd Msg
 scheduleToggleFor targetId =
-    Process.sleep 200
-        |> ElmTask.perform (always (TaskDelayedToggle targetId))
+    Process.sleep 100 |> ElmTask.perform (always (TaskDelayedToggle targetId))
 
 
 toggleTaskWhenNotEditingFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
