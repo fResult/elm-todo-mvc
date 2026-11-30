@@ -427,3 +427,16 @@ hasText =
 stripped : String -> String
 stripped =
     String.trim
+
+
+onEscape : Msg -> Html.Attribute Msg
+onEscape msg =
+    let
+        isEscape code =
+            if code == 27 then
+                Decode.succeed msg
+
+            else
+                Decode.fail "Not Escape"
+    in
+    on "keydown" (Decode.andThen isEscape keyCode)
