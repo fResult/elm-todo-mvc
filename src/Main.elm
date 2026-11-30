@@ -378,6 +378,50 @@ allTasksActive =
     Dict.values >> List.all isTaskActive
 
 
+startEditingTaskFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
+startEditingTaskFor targetId tasks =
+    Dict.map (setEditingFor targetId) tasks
+
+
+editTaskFor : TaskId -> String -> Dict TaskId Task -> Dict TaskId Task
+editTaskFor targetId newText =
+    Dict.update targetId (Maybe.map (updateTaskText newText))
+
+
+cancelEditingTaskFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
+cancelEditingTaskFor targetId tasks =
+    Dict.update targetId (setEditing False) tasks
+
+
+setEditing : Bool -> Maybe Task -> Maybe Task
+setEditing isEditing =
+    Maybe.map (updateTaskEditing isEditing)
+
+
+setEditingFor : TaskId -> TaskId -> Task -> Task
+setEditingFor targetId currentTaskId task =
+    { task | editing = currentTaskId == targetId }
+
+
+updateTaskText : String -> Task -> Task
+updateTaskText newText task =
+    { task | text = newText }
+
+
+updateTaskEditing : Bool -> Task -> Task
+updateTaskEditing isEditing task =
+    { task | editing = isEditing }
+
+
+taskTextIdFor : TaskId -> String
+taskTextIdFor =
+    (++) "todo-text-"
+
+
+editInputIdFor : TaskId -> String
+editInputIdFor =
+    (++) "todo-edit-"
+
 
 -------------
 --- UTILS ---
