@@ -365,9 +365,10 @@ flip f a b =
 
 
 {-| Returns the word with a trailing "s" if count is not 1.
-NOTE: This is only for regular nouns that add "s" directly.
-Do not use this for irregular words (e.g., child -> children, fish -> fish)
-or words requiring spelling rule changes (e.g., spy -> spies, bus -> buses).
+
+    NOTE: This is only for regular nouns that add "s" directly.
+    DON'T use this for irregular words (e.g., child -> children, fish -> fish) or words requiring spelling rule changes (e.g., spy -> spies, bus -> buses).
+
 -}
 pluralizeRegular : String -> Int -> String
 pluralizeRegular text count =
