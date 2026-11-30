@@ -1,12 +1,15 @@
 module Main exposing (main, unwords)
 
 import Browser
+import Browser.Dom as Dom
 import Dict exposing (Dict)
 import Html exposing (Html, a, button, div, footer, h1, input, label, li, node, p, section, text, ul)
 import Html.Attributes exposing (checked, class, for, href, id, placeholder, rel, style, target, type_, value)
 import Html.Attributes.Aria exposing (ariaLabel)
-import Html.Events exposing (onCheck, onClick, onInput)
+import Html.Events exposing (keyCode, on, onBlur, onCheck, onClick, onDoubleClick, onInput)
 import Html.Events.Extra exposing (onEnter)
+import Json.Decode as Decode
+import Process
 import Task as ElmTask
 import Time
 
@@ -76,14 +79,17 @@ type Msg
     | TaskCreated Task
     | TimeReceivedForNewTask Time.Posix
     | TaskStatusToggled TaskId Bool
+    | TaskTextClicked TaskId
+    | TaskDelayedToggle TaskId
     | TaskEditing TaskId
     | TaskEdited TaskId String
-    | TaskEditCancelled
+    | TaskEditCancelled TaskId
     | TaskRemoved TaskId
-    | CompletedTasksRemoved
+    | AllTasksDisplayed
     | ActiveTasksDisplayed
     | CompletedTasksDisplayed
-    | AllTasksDisplayed
+    | CompletedTasksRemoved
+    | NoOp
 
 
 
@@ -175,45 +181,113 @@ hideWhenAllTasksActiveFor tasks =
 toRenderedTaskItemWithCheckbox : Task -> Html Msg
 toRenderedTaskItemWithCheckbox task =
     li [ class "todo-item", style "width" "100%" ]
+        [ if task.editing then
+            toRenderedTaskEditInput task
+
+          else
+            toRenderedTaskView task
+        ]
+
+
+toRenderedTaskView : Task -> Html Msg
+toRenderedTaskView task =
+    div
+        [ class "todo-item__container"
+        , style "display" "flex"
+        , style "align-items" "center"
+        , style "gap" "1rem"
+        , style "height" "60px"
+        ]
         [ div
-            [ class "todo-item__container"
+            [ class "todo-item__toggling-wrapper"
+            , style "padding" "8px 12px"
             , style "display" "flex"
             , style "align-items" "center"
+            , style "flex" "1"
+            , style "height" "100%"
+            , style "box-sizing" "border-box"
+            , style "font-size" "1.5rem"
             , style "gap" "1rem"
-            , style "height" "60px"
             ]
             [ label
-                [ class "todo-item__toggling-wrapper"
-                , for task.id
-                , style "cursor" "pointer"
-                , style "padding" "8px 12px"
+                [ for task.id
+                , ariaLabel task.text
                 , style "display" "flex"
                 , style "align-items" "center"
-                , style "flex" "1"
-                , style "font-size" "1.5rem"
-                , style "gap" "1rem"
+                , style "cursor" "pointer"
                 ]
                 [ input
                     [ id task.id
                     , class "todo-item__checkbox"
                     , style "width" "30px"
                     , style "height" "30px"
+                    , style "cursor" "pointer"
+                    , style "margin" "0"
                     , type_ "checkbox"
                     , checked task.completed
                     , onCheck (TaskStatusToggled task.id)
                     ]
                     []
-                , p [ class "todo-item__text", style "display" "inline", style "margin" "0", lineThroughWhenCompletedFor task, subtleTextColoredWhenCompletedFor task ]
-                    [ text task.text ]
                 ]
-            , button
-                [ class "todo-item__remove-btn"
-                , style "padding" "4px"
-                , style "width" "2rem"
-                , ariaLabel "Remove Task"
-                , onClick (TaskRemoved task.id)
+            , p
+                [ id (taskTextIdFor task.id)
+                , class "todo-item__text"
+                , style "display" "flex"
+                , style "align-items" "center"
+                , style "margin" "0"
+                , style "flex" "1"
+                , style "height" "100%"
+                , style "cursor" "pointer"
+                , style "user-select" "none"
+                , lineThroughWhenCompletedFor task
+                , subtleTextColoredWhenCompletedFor task
+                , onClick (TaskTextClicked task.id)
+                , onDoubleClick (TaskEditing task.id)
                 ]
-                [ text "🗑️" ]
+                [ text task.text ]
+            ]
+        , button
+            [ class "todo-item__remove-btn"
+            , style "padding" "4px"
+            , style "width" "2rem"
+            , ariaLabel "Remove Task"
+            , onClick (TaskRemoved task.id)
+            ]
+            [ text "🗑️" ]
+        ]
+
+
+toRenderedTaskEditInput : Task -> Html Msg
+toRenderedTaskEditInput task =
+    div
+        [ class "todo-item__container"
+        , style "display" "flex"
+        , style "align-items" "center"
+        , style "height" "60px"
+        ]
+        [ label
+            [ for (editInputIdFor task.id)
+            , ariaLabel ("Edit " ++ task.text)
+            , style "width" "100%"
+            , style "height" "100%"
+            ]
+            [ input
+                [ id (editInputIdFor task.id)
+                , class "todo-item__edit-input"
+                , ariaLabel "Edit Task"
+                , type_ "text"
+                , value task.text
+                , style "width" "100%"
+                , style "height" "100%"
+                , style "font-size" "1.5rem"
+                , style "padding" "8px 12px"
+                , style "box-sizing" "border-box"
+                , onInput (TaskEdited task.id)
+                , onEnter (TaskEditCancelled task.id)
+                , onEscape (TaskEditCancelled task.id)
+                , onBlur (TaskEditCancelled task.id)
+                ]
+                []
             ]
         ]
 
@@ -252,6 +326,12 @@ update msg model =
         TaskStatusToggled targetId isChecked ->
             ( { model | tasks = toggleTaskStatusFor targetId isChecked model.tasks }, Cmd.none )
 
+        TaskTextClicked targetId ->
+            ( model, scheduleToggleFor targetId )
+
+        TaskDelayedToggle targetId ->
+            ( { model | tasks = toggleTaskWhenNotEditingFor targetId model.tasks }, Cmd.none )
+
         TodoTextInputChanged newText ->
             ( { model | todoText = newText }, Cmd.none )
 
@@ -271,8 +351,16 @@ update msg model =
         TaskRemoved targetId ->
             ( { model | tasks = discardTaskFor targetId model.tasks }, Cmd.none )
 
-        CompletedTasksRemoved ->
-            ( { model | tasks = discardCompletedTasks model.tasks }, Cmd.none )
+        TaskEditing targetId ->
+            ( { model | tasks = startEditingTaskFor targetId model.tasks }
+            , focusTaskEditInputFor targetId
+            )
+
+        TaskEdited targetId newText ->
+            ( { model | tasks = editTaskFor targetId newText model.tasks }, Cmd.none )
+
+        TaskEditCancelled targetId ->
+            ( { model | tasks = cancelEditingTaskFor targetId model.tasks }, Cmd.none )
 
         AllTasksDisplayed ->
             ( { model | visibility = AllTasks }, Cmd.none )
@@ -283,7 +371,10 @@ update msg model =
         CompletedTasksDisplayed ->
             ( { model | visibility = CompletedTasks }, Cmd.none )
 
-        _ ->
+        CompletedTasksRemoved ->
+            ( { model | tasks = discardCompletedTasks model.tasks }, Cmd.none )
+
+        NoOp ->
             ( model, Cmd.none )
 
 
@@ -421,6 +512,32 @@ taskTextIdFor =
 editInputIdFor : TaskId -> String
 editInputIdFor =
     (++) "todo-edit-"
+
+
+focusTaskEditInputFor : TaskId -> Cmd Msg
+focusTaskEditInputFor =
+    editInputIdFor >> Dom.focus >> ElmTask.attempt (always NoOp)
+
+
+scheduleToggleFor : TaskId -> Cmd Msg
+scheduleToggleFor targetId =
+    Process.sleep 200
+        |> ElmTask.perform (always (TaskDelayedToggle targetId))
+
+
+toggleTaskWhenNotEditingFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
+toggleTaskWhenNotEditingFor targetId =
+    Dict.update targetId (Maybe.map toggleWhenNotEditing)
+
+
+toggleWhenNotEditing : Task -> Task
+toggleWhenNotEditing task =
+    if task.editing then
+        task
+
+    else
+        { task | completed = not task.completed }
+
 
 
 -------------
