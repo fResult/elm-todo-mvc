@@ -35,7 +35,7 @@ init =
                 [ ( "1794737613522", { id = "1794737613522", text = "Redesign Website", completed = False, editing = False } )
                 , ( "1794737200701", { id = "1794737200701", text = "Do some nerdy stuff", completed = True, editing = False } )
                 , ( "1794737890123", { id = "1794737890123", text = "Buy milk and coffee beans", completed = False, editing = False } )
-                , ( "1794738123456", { id = "1794738123456", text = "Write unit tests for Elm architecture", completed = False, editing = True } )
+                , ( "1794738123456", { id = "1794738123456", text = "Write unit tests for Elm architecture", completed = False, editing = False } )
                 , ( "1794739567890", { id = "1794739567890", text = "Review pull requests", completed = True, editing = False } )
                 ]
     in
