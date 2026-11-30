@@ -127,6 +127,7 @@ view model =
                 , class "todo-text--input"
                 , placeholder "What need to be done?"
                 , ariaLabel "Todo Text"
+                , style "padding" "0 1rem"
                 , style "width" "100%"
                 , style "height" "65px"
                 , style "font-size" "1.5rem"
