@@ -3,14 +3,14 @@ module Main exposing (main, unwords)
 import Browser
 import Browser.Dom as Dom
 import Dict exposing (Dict)
-import Html exposing (Html, a, button, div, footer, h1, input, label, li, node, p, section, text, ul)
-import Html.Attributes exposing (checked, class, for, href, id, placeholder, rel, style, target, type_, value)
+import Html exposing (Html, a, button, div, footer, h1, input, node, p, section, text, ul)
+import Html.Attributes exposing (class, href, id, placeholder, rel, style, target, value)
 import Html.Attributes.Aria exposing (ariaLabel)
-import Html.Events exposing (keyCode, on, onBlur, onCheck, onClick, onDoubleClick, onInput)
+import Html.Events exposing (onClick, onInput)
 import Html.Events.Extra exposing (onEnter)
-import Json.Decode as Decode
 import Process
 import Task as ElmTask
+import TaskItem exposing (Task, TaskId, createTaskFor, editInputIdFor, isTaskActive, isTaskCompleted, setEditing, setEditingFor, toRenderedTaskItemWithCheckbox, toggleStatus, toggleWhenNotEditing, updateTaskText)
 import Time
 
 
@@ -55,18 +55,6 @@ type alias Model =
     }
 
 
-type alias Task =
-    { id : String
-    , text : String
-    , completed : Bool
-    , editing : Bool
-    }
-
-
-type alias TaskId =
-    String
-
-
 type TaskVisibility
     = AllTasks
     | ActiveTasks
@@ -103,6 +91,15 @@ view model =
     let
         displayedTasks =
             filterTasks model.visibility (Dict.values model.tasks)
+
+        taskMsgConfig =
+            { onStatusToggled = TaskStatusToggled
+            , onTextClicked = TaskTextClicked
+            , onEditing = TaskEditing
+            , onEdited = TaskEdited
+            , onEditCancelled = TaskEditCancelled
+            , onRemoved = TaskRemoved
+            }
     in
     div
         [ style "display" "flex"
@@ -138,8 +135,15 @@ view model =
                 , value model.todoText
                 ]
                 []
-            , ul [ style "list-style" "none", style "padding" "0", style "display" "flex", style "flex-direction" "column", style "gap" "4px", style "width" "100%" ]
-                (List.map toRenderedTaskItemWithCheckbox displayedTasks)
+            , ul
+                [ style "list-style" "none"
+                , style "padding" "0"
+                , style "display" "flex"
+                , style "flex-direction" "column"
+                , style "gap" "4px"
+                , style "width" "100%"
+                ]
+                (List.map (toRenderedTaskItemWithCheckbox taskMsgConfig) displayedTasks)
             , div
                 [ class "todo-list--footer"
                 , style "width" "100%"
@@ -158,7 +162,7 @@ view model =
                     [ text "Clear completed" ]
                 ]
             ]
-        , footer [ style "color" "#4d4d4d", style "text-align" "center",  style "margin" "65px auto 0", style "font-size" "0.75rem" ]
+        , footer [ style "color" "#4d4d4d", style "text-align" "center", style "margin" "65px auto 0", style "font-size" "0.75rem" ]
             [ p []
                 [ text "Double-click to edit a todo" ]
             , p []
@@ -177,142 +181,6 @@ hideWhenAllTasksActiveFor tasks =
 
          else
             "visible"
-        )
-
-
-toRenderedTaskItemWithCheckbox : Task -> Html Msg
-toRenderedTaskItemWithCheckbox task =
-    li [ class "todo-item", style "width" "100%" ]
-        [ if task.editing then
-            toRenderedTaskEditInput task
-
-          else
-            toRenderedTaskView task
-        ]
-
-
-toRenderedTaskView : Task -> Html Msg
-toRenderedTaskView task =
-    div
-        [ class "todo-item__container"
-        , style "display" "flex"
-        , style "align-items" "center"
-        , style "gap" "1rem"
-        , style "height" "60px"
-        ]
-        [ div
-            [ class "todo-item__toggling-wrapper"
-            , style "padding" "8px 12px"
-            , style "display" "flex"
-            , style "align-items" "center"
-            , style "flex" "1"
-            , style "height" "100%"
-            , style "box-sizing" "border-box"
-            , style "font-size" "1.5rem"
-            , style "gap" "1rem"
-            ]
-            [ label
-                [ for task.id
-                , ariaLabel task.text
-                , style "display" "flex"
-                , style "align-items" "center"
-                , style "cursor" "pointer"
-                ]
-                [ input
-                    [ id task.id
-                    , class "todo-item__checkbox"
-                    , style "width" "30px"
-                    , style "height" "30px"
-                    , style "cursor" "pointer"
-                    , style "margin" "0"
-                    , type_ "checkbox"
-                    , checked task.completed
-                    , onCheck (TaskStatusToggled task.id)
-                    ]
-                    []
-                ]
-            , p
-                [ id (taskTextIdFor task.id)
-                , class "todo-item__text"
-                , style "display" "flex"
-                , style "align-items" "center"
-                , style "margin" "0"
-                , style "flex" "1"
-                , style "height" "100%"
-                , style "cursor" "pointer"
-                , style "user-select" "none"
-                , lineThroughWhenCompletedFor task
-                , subtleTextColoredWhenCompletedFor task
-                , onClick (TaskTextClicked task.id)
-                , onDoubleClick (TaskEditing task.id)
-                ]
-                [ text task.text ]
-            ]
-        , button
-            [ class "todo-item__remove-btn"
-            , style "padding" "4px"
-            , style "width" "2rem"
-            , ariaLabel "Remove Task"
-            , onClick (TaskRemoved task.id)
-            ]
-            [ text "🗑️" ]
-        ]
-
-
-toRenderedTaskEditInput : Task -> Html Msg
-toRenderedTaskEditInput task =
-    div
-        [ class "todo-item__container"
-        , style "display" "flex"
-        , style "align-items" "center"
-        , style "height" "60px"
-        ]
-        [ label
-            [ for (editInputIdFor task.id)
-            , ariaLabel ("Edit " ++ task.text)
-            , style "width" "100%"
-            , style "height" "100%"
-            ]
-            [ input
-                [ id (editInputIdFor task.id)
-                , class "todo-item__edit-input"
-                , ariaLabel "Edit Task"
-                , type_ "text"
-                , value task.text
-                , style "width" "100%"
-                , style "height" "100%"
-                , style "font-size" "1.5rem"
-                , style "padding" "8px 12px"
-                , style "box-sizing" "border-box"
-                , onInput (TaskEdited task.id)
-                , onEnter (TaskEditCancelled task.id)
-                , onEscape (TaskEditCancelled task.id)
-                , onBlur (TaskEditCancelled task.id)
-                ]
-                []
-            ]
-        ]
-
-
-lineThroughWhenCompletedFor : Task -> Html.Attribute Msg
-lineThroughWhenCompletedFor task =
-    style "text-decoration"
-        (if task.completed then
-            "line-through"
-
-         else
-            "none"
-        )
-
-
-subtleTextColoredWhenCompletedFor : Task -> Html.Attribute Msg
-subtleTextColoredWhenCompletedFor task =
-    style "color"
-        (if task.completed then
-            "#949494"
-
-         else
-            "#484848"
         )
 
 
@@ -404,16 +272,6 @@ activeTasks tasks =
     List.filter isTaskActive tasks
 
 
-isTaskCompleted : Task -> Bool
-isTaskCompleted =
-    .completed
-
-
-isTaskActive : Task -> Bool
-isTaskActive =
-    not << isTaskCompleted
-
-
 discardTaskFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
 discardTaskFor =
     Dict.remove
@@ -429,24 +287,9 @@ toggleTaskStatusFor targetId isChecked tasks =
     Dict.update targetId (toggleStatus isChecked) tasks
 
 
-toggleStatus : Bool -> Maybe Task -> Maybe Task
-toggleStatus isChecked maybeTask =
-    case maybeTask of
-        Just task ->
-            Just { task | completed = isChecked }
-
-        _ ->
-            Nothing
-
-
 prepareTask : String -> Time.Posix -> Task
 prepareTask todoText =
     flip createTaskFor todoText << idFromTime
-
-
-createTaskFor : TaskId -> String -> Task
-createTaskFor id todoText =
-    { id = id, text = todoText, completed = False, editing = False }
 
 
 addTask : Task -> Dict TaskId Task -> Dict TaskId Task
@@ -486,36 +329,6 @@ cancelEditingTaskFor targetId tasks =
     Dict.update targetId (setEditing False) tasks
 
 
-setEditing : Bool -> Maybe Task -> Maybe Task
-setEditing isEditing =
-    Maybe.map (updateTaskEditing isEditing)
-
-
-setEditingFor : TaskId -> TaskId -> Task -> Task
-setEditingFor targetId currentTaskId task =
-    { task | editing = currentTaskId == targetId }
-
-
-updateTaskText : String -> Task -> Task
-updateTaskText newText task =
-    { task | text = newText }
-
-
-updateTaskEditing : Bool -> Task -> Task
-updateTaskEditing isEditing task =
-    { task | editing = isEditing }
-
-
-taskTextIdFor : TaskId -> String
-taskTextIdFor =
-    (++) "todo-text-"
-
-
-editInputIdFor : TaskId -> String
-editInputIdFor =
-    (++) "todo-edit-"
-
-
 focusTaskEditInputFor : TaskId -> Cmd Msg
 focusTaskEditInputFor =
     editInputIdFor >> Dom.focus >> ElmTask.attempt (always NoOp)
@@ -529,15 +342,6 @@ scheduleToggleFor targetId =
 toggleTaskWhenNotEditingFor : TaskId -> Dict TaskId Task -> Dict TaskId Task
 toggleTaskWhenNotEditingFor targetId =
     Dict.update targetId (Maybe.map toggleWhenNotEditing)
-
-
-toggleWhenNotEditing : Task -> Task
-toggleWhenNotEditing task =
-    if task.editing then
-        task
-
-    else
-        { task | completed = not task.completed }
 
 
 
@@ -561,11 +365,9 @@ flip f a b =
 
 
 {-| Returns the word with a trailing "s" if count is not 1.
-
-    NOTE: This is only for regular nouns that add "s" directly.
-    Do not use this for irregular words (e.g., child -> children, fish -> fish)
-    or words requiring spelling rule changes (e.g., spy -> spies, bus -> buses).
-
+NOTE: This is only for regular nouns that add "s" directly.
+Do not use this for irregular words (e.g., child -> children, fish -> fish)
+or words requiring spelling rule changes (e.g., spy -> spies, bus -> buses).
 -}
 pluralizeRegular : String -> Int -> String
 pluralizeRegular text count =
@@ -589,16 +391,3 @@ hasText =
 stripped : String -> String
 stripped =
     String.trim
-
-
-onEscape : Msg -> Html.Attribute Msg
-onEscape msg =
-    let
-        isEscape code =
-            if code == 27 then
-                Decode.succeed msg
-
-            else
-                Decode.fail "Not Escape"
-    in
-    on "keydown" (Decode.andThen isEscape keyCode)
